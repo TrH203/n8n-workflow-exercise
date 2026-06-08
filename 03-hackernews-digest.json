@@ -1,0 +1,160 @@
+{
+  "name": "03 - Hacker News Digest (Webhook + Loop)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "hn-digest",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c1111111-1111-1111-1111-111111111111",
+      "name": "Webhook /hn-digest",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 420]
+    },
+    {
+      "parameters": {
+        "url": "https://hacker-news.firebaseio.com/v0/topstories.json",
+        "options": {}
+      },
+      "id": "c2222222-2222-2222-2222-222222222222",
+      "name": "Lấy top stories",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "// topstories.json trả về 1 mảng ID. Tùy phiên bản n8n, mảng này\n// có thể về dạng 1 item (json là mảng) hoặc nhiều item. Xử lý cả 2.\nconst all = $input.all();\nlet ids = [];\nfor (const it of all) {\n  const j = it.json;\n  if (typeof j === 'number') ids.push(j);\n  else if (Array.isArray(j)) ids.push(...j);\n  else if (Array.isArray(j.data)) ids.push(...j.data);\n  else for (const v of Object.values(j)) if (typeof v === 'number') ids.push(v);\n}\nids = ids.filter((n) => Number.isInteger(n));\n// Lấy 15 ID đầu, mỗi ID thành 1 item riêng để node sau lặp qua\nreturn ids.slice(0, 15).map((id) => ({ json: { id } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3333333-3333-3333-3333-333333333333",
+      "name": "Lấy 15 ID đầu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 420]
+    },
+    {
+      "parameters": {
+        "url": "=https://hacker-news.firebaseio.com/v0/item/{{ $json.id }}.json",
+        "options": {}
+      },
+      "id": "c4444444-4444-4444-4444-444444444444",
+      "name": "Lấy chi tiết mỗi story",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 420]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "flt1",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 100,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c5555555-5555-5555-5555-555555555555",
+      "name": "Chỉ giữ score >= 100",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [1100, 420]
+    },
+    {
+      "parameters": {
+        "sortFieldsUI": {
+          "sortField": [
+            {
+              "fieldName": "score",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c6666666-6666-6666-6666-666666666666",
+      "name": "Sắp xếp theo score",
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [1320, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gom mọi item thành 1 phản hồi JSON gọn gàng\nconst stories = $input.all().map((i) => ({\n  title: i.json.title,\n  score: i.json.score,\n  author: i.json.by,\n  url: i.json.url || ('https://news.ycombinator.com/item?id=' + i.json.id),\n  comments: i.json.descendants ?? 0\n}));\nreturn [{\n  json: {\n    count: stories.length,\n    generated_at: new Date().toISOString(),\n    stories\n  }\n}];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c7777777-7777-7777-7777-777777777777",
+      "name": "Tạo phản hồi JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "c8888888-8888-8888-8888-888888888888",
+      "name": "Trả về cho người gọi",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1760, 420]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 3 — Nâng cao\n\n**Kỹ thuật mới so với #2:**\n- **Webhook Trigger** (`responseMode = responseNode`): gọi bằng URL\n- **Code node** (JavaScript): chuẩn hoá dữ liệu + tạo JSON\n- **Lặp qua item**: HTTP Request tự động chạy 1 lần cho MỖI item (đây là khái niệm cốt lõi của n8n — item flow)\n- **URL động** bằng expression: `.../item/{{ $json.id }}.json`\n- **Filter** + **Sort** node\n- **Respond to Webhook**: trả kết quả về client\n\n**API:** Hacker News (Firebase), miễn phí, không cần key.\n\n### Cách chạy\n1. Bấm **Test workflow** rồi mở URL webhook test mà n8n hiện ra, HOẶC\n2. **Activate** workflow rồi gọi:\n   `GET https://<n8n>/webhook/hn-digest`\n\n### Thử nâng cấp\n- Đổi Code \"Lấy 15 ID đầu\" thành **Loop Over Items (SplitInBatches)** batchSize=5 để gọi API theo lô, tránh rate-limit.\n- Thêm node **Aggregate** thay cho Code cuối.",
+        "height": 520,
+        "width": 420
+      },
+      "id": "c9999999-9999-9999-9999-999999999999",
+      "name": "Hướng dẫn",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [220, 40]
+    }
+  ],
+  "connections": {
+    "Webhook /hn-digest": {
+      "main": [[{ "node": "Lấy top stories", "type": "main", "index": 0 }]]
+    },
+    "Lấy top stories": {
+      "main": [[{ "node": "Lấy 15 ID đầu", "type": "main", "index": 0 }]]
+    },
+    "Lấy 15 ID đầu": {
+      "main": [[{ "node": "Lấy chi tiết mỗi story", "type": "main", "index": 0 }]]
+    },
+    "Lấy chi tiết mỗi story": {
+      "main": [[{ "node": "Chỉ giữ score >= 100", "type": "main", "index": 0 }]]
+    },
+    "Chỉ giữ score >= 100": {
+      "main": [[{ "node": "Sắp xếp theo score", "type": "main", "index": 0 }]]
+    },
+    "Sắp xếp theo score": {
+      "main": [[{ "node": "Tạo phản hồi JSON", "type": "main", "index": 0 }]]
+    },
+    "Tạo phản hồi JSON": {
+      "main": [[{ "node": "Trả về cho người gọi", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

@@ -1,0 +1,153 @@
+{
+  "name": "06 - Resilient Pipeline (Retry + Error Output + Merge)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f1111111-1111-1111-1111-111111111111",
+      "name": "Test workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tạo danh sách URL: vài cái tốt, vài cái cố tình sai để kích hoạt lỗi\nconst urls = [\n  'https://httpbin.org/status/200',\n  'https://httpbin.org/status/500',\n  'https://httpbin.org/delay/1',\n  'https://this-domain-khong-ton-tai-12345.dev/x'\n];\nreturn urls.map((u) => ({ json: { url: u } }));",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "f2222222-2222-2222-2222-222222222222",
+      "name": "Danh sách URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 440]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": { "timeout": 5000 }
+      },
+      "id": "f3333333-3333-3333-3333-333333333333",
+      "name": "Gọi từng URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 440],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "ok1", "name": "url", "value": "={{ $json.url || $('Danh sách URL').item.json.url }}", "type": "string" },
+            { "id": "ok2", "name": "trang_thai", "value": "OK", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f4444444-4444-4444-4444-444444444444",
+      "name": "Đánh dấu OK",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [920, 340]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "er1", "name": "url", "value": "={{ $('Danh sách URL').item.json.url }}", "type": "string" },
+            { "id": "er2", "name": "trang_thai", "value": "LỖI", "type": "string" },
+            { "id": "er3", "name": "chi_tiet", "value": "={{ $json.error?.message || $json.message || 'request thất bại' }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f5555555-5555-5555-5555-555555555555",
+      "name": "Đánh dấu LỖI",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [920, 540]
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "f6666666-6666-6666-6666-666666666666",
+      "name": "Gộp kết quả",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1180, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map((i) => i.json);\nconst ok = items.filter((x) => x.trang_thai === 'OK');\nconst loi = items.filter((x) => x.trang_thai === 'LỖI');\nreturn [{ json: {\n  tong: items.length,\n  thanh_cong: ok.length,\n  that_bai: loi.length,\n  chi_tiet: items\n}}];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "f7777777-7777-7777-7777-777777777777",
+      "name": "Báo cáo tổng hợp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1420, 440]
+    },
+    {
+      "parameters": {},
+      "id": "f8888888-8888-8888-8888-888888888888",
+      "name": "Khi workflow khác lỗi",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [420, 720]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node này CHỈ chạy khi workflow được set làm 'Error Workflow' cho workflow khác.\n// $json chứa thông tin execution bị lỗi: workflow.name, execution.url, ...\nconst e = $json;\nreturn [{ json: {\n  thong_bao: `❌ Workflow lỗi: ${e.workflow?.name || '?'}`,\n  node_loi: e.execution?.lastNodeExecuted,\n  link: e.execution?.url\n}}];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "f9999999-9999-9999-9999-999999999999",
+      "name": "Format cảnh báo lỗi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 720]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 6 — Resilience (không cần credential)\n\n**Kỹ thuật mới:**\n- **Retry** (`Retry On Fail`, maxTries, waitBetweenTries)\n- **Error output** (`On Error = Continue using error output`): nhánh trên = thành công, nhánh dưới = lỗi\n- **Timeout** request (5s)\n- **Merge** (mode Append): gộp 2 nhánh thành 1 luồng\n- **Aggregate bằng Code**: đếm OK/LỖI, gom báo cáo\n- **Error Trigger**: node riêng cho 'global error workflow'\n\n**Dùng Error Trigger thật:**\n1. Lưu workflow này.\n2. Vào workflow KHÁC → Settings → **Error Workflow** → chọn workflow này.\n3. Khi workflow kia lỗi, nhánh \"Khi workflow khác lỗi\" sẽ chạy (gắn thêm node gửi Telegram/email vào đây).\n\n**API:** httpbin.org (miễn phí) — `status/500` và domain sai để tạo lỗi có chủ đích.\n\nChạy thử: sẽ thấy báo cáo `thanh_cong` vs `that_bai`.",
+        "height": 520,
+        "width": 430
+      },
+      "id": "fa000000-0000-0000-0000-000000000000",
+      "name": "Hướng dẫn",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1660, 360]
+    }
+  ],
+  "connections": {
+    "Test workflow": {
+      "main": [[{ "node": "Danh sách URL", "type": "main", "index": 0 }]]
+    },
+    "Danh sách URL": {
+      "main": [[{ "node": "Gọi từng URL", "type": "main", "index": 0 }]]
+    },
+    "Gọi từng URL": {
+      "main": [
+        [{ "node": "Đánh dấu OK", "type": "main", "index": 0 }],
+        [{ "node": "Đánh dấu LỖI", "type": "main", "index": 0 }]
+      ]
+    },
+    "Đánh dấu OK": {
+      "main": [[{ "node": "Gộp kết quả", "type": "main", "index": 0 }]]
+    },
+    "Đánh dấu LỖI": {
+      "main": [[{ "node": "Gộp kết quả", "type": "main", "index": 1 }]]
+    },
+    "Gộp kết quả": {
+      "main": [[{ "node": "Báo cáo tổng hợp", "type": "main", "index": 0 }]]
+    },
+    "Khi workflow khác lỗi": {
+      "main": [[{ "node": "Format cảnh báo lỗi", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

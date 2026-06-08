@@ -1,0 +1,257 @@
+{
+  "name": "02 - Crypto Tracker (CoinGecko)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "b1111111-1111-1111-1111-111111111111",
+      "name": "Mỗi 30 phút",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://api.coingecko.com/api/v3/simple/price",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ids",
+              "value": "bitcoin,ethereum"
+            },
+            {
+              "name": "vs_currencies",
+              "value": "usd"
+            },
+            {
+              "name": "include_24hr_change",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2222222-2222-2222-2222-222222222222",
+      "name": "Lấy giá CoinGecko",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "btc_usd",
+              "value": "={{ $json.bitcoin.usd }}",
+              "type": "number"
+            },
+            {
+              "id": "s2",
+              "name": "btc_change_24h",
+              "value": "={{ $json.bitcoin.usd_24h_change }}",
+              "type": "number"
+            },
+            {
+              "id": "s3",
+              "name": "eth_usd",
+              "value": "={{ $json.ethereum.usd }}",
+              "type": "number"
+            },
+            {
+              "id": "s4",
+              "name": "eth_change_24h",
+              "value": "={{ $json.ethereum.usd_24h_change }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3333333-3333-3333-3333-333333333333",
+      "name": "Trích xuất giá",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "if1",
+              "leftValue": "={{ $json.btc_change_24h }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b4444444-4444-4444-4444-444444444444",
+      "name": "BTC tăng hay giảm?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "up1",
+              "name": "thong_bao",
+              "value": "=📈 BTC ĐANG TĂNG: ${{ $json.btc_usd }} ({{ $json.btc_change_24h.toFixed(2) }}% trong 24h)",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b5555555-5555-5555-5555-555555555555",
+      "name": "Nhánh TĂNG",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1140, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "down1",
+              "name": "thong_bao",
+              "value": "=📉 BTC ĐANG GIẢM: ${{ $json.btc_usd }} ({{ $json.btc_change_24h.toFixed(2) }}% trong 24h)",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b6666666-6666-6666-6666-666666666666",
+      "name": "Nhánh GIẢM",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1140, 500]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.eth_usd }}",
+                    "rightValue": 4000,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ETH > 4000"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.eth_usd }}",
+                    "rightValue": 2000,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ETH 2000-4000"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "b7777777-7777-7777-7777-777777777777",
+      "name": "Phân loại giá ETH",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [900, 640]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 2 — Trung cấp\n\n**Kỹ thuật mới so với #1:**\n- **Schedule Trigger**: chạy tự động mỗi 30 phút\n- **IF node**: rẽ 2 nhánh true/false (BTC tăng/giảm)\n- **Switch node**: rẽ nhiều nhánh theo giá ETH (kèm fallback)\n- Method trong expression: `.toFixed(2)`\n\n**API:** CoinGecko free (không cần key, ~10-30 req/phút).\n\nBấm \"Test workflow\" để chạy thử thủ công mà không cần chờ lịch.",
+        "height": 320,
+        "width": 380
+      },
+      "id": "b8888888-8888-8888-8888-888888888888",
+      "name": "Hướng dẫn",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [220, 40]
+    }
+  ],
+  "connections": {
+    "Mỗi 30 phút": {
+      "main": [[{ "node": "Lấy giá CoinGecko", "type": "main", "index": 0 }]]
+    },
+    "Lấy giá CoinGecko": {
+      "main": [[{ "node": "Trích xuất giá", "type": "main", "index": 0 }]]
+    },
+    "Trích xuất giá": {
+      "main": [
+        [
+          { "node": "BTC tăng hay giảm?", "type": "main", "index": 0 },
+          { "node": "Phân loại giá ETH", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "BTC tăng hay giảm?": {
+      "main": [
+        [{ "node": "Nhánh TĂNG", "type": "main", "index": 0 }],
+        [{ "node": "Nhánh GIẢM", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

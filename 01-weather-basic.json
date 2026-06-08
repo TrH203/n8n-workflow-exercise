@@ -1,0 +1,143 @@
+{
+  "name": "01 - Weather Basic (Open-Meteo)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1111111-1111-1111-1111-111111111111",
+      "name": "Khi bấm Test workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "city",
+              "value": "Hanoi",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "latitude",
+              "value": 21.0278,
+              "type": "number"
+            },
+            {
+              "id": "c3",
+              "name": "longitude",
+              "value": 105.8342,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2222222-2222-2222-2222-222222222222",
+      "name": "Cấu hình thành phố",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ $json.latitude }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ $json.longitude }}"
+            },
+            {
+              "name": "current",
+              "value": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3333333-3333-3333-3333-333333333333",
+      "name": "Gọi API Open-Meteo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "thanh_pho",
+              "value": "={{ $('Cấu hình thành phố').item.json.city }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "nhiet_do_C",
+              "value": "={{ $json.current.temperature_2m }}",
+              "type": "number"
+            },
+            {
+              "id": "f3",
+              "name": "do_am_phan_tram",
+              "value": "={{ $json.current.relative_humidity_2m }}",
+              "type": "number"
+            },
+            {
+              "id": "f4",
+              "name": "gio_kmh",
+              "value": "={{ $json.current.wind_speed_10m }}",
+              "type": "number"
+            },
+            {
+              "id": "f5",
+              "name": "tom_tat",
+              "value": "=Thời tiết {{ $('Cấu hình thành phố').item.json.city }}: {{ $json.current.temperature_2m }}°C, độ ẩm {{ $json.current.relative_humidity_2m }}%, gió {{ $json.current.wind_speed_10m }} km/h",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4444444-4444-4444-4444-444444444444",
+      "name": "Định dạng kết quả",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 1 — Cơ bản\n\n**Mục tiêu:** luồng tuyến tính đơn giản nhất.\n\n**Kỹ thuật:**\n- Manual Trigger (bấm \"Test workflow\")\n- Set node để tạo dữ liệu đầu vào\n- HTTP Request (GET + query params)\n- Expression `={{ ... }}` để lấy dữ liệu\n- Tham chiếu node khác: `$('Tên node').item.json.field`\n\n**API:** Open-Meteo (miễn phí, không cần key).\nĐổi latitude/longitude ở node \"Cấu hình thành phố\" để thử thành phố khác.",
+        "height": 320,
+        "width": 360
+      },
+      "id": "a5555555-5555-5555-5555-555555555555",
+      "name": "Hướng dẫn",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [220, 40]
+    }
+  ],
+  "connections": {
+    "Khi bấm Test workflow": {
+      "main": [[{ "node": "Cấu hình thành phố", "type": "main", "index": 0 }]]
+    },
+    "Cấu hình thành phố": {
+      "main": [[{ "node": "Gọi API Open-Meteo", "type": "main", "index": 0 }]]
+    },
+    "Gọi API Open-Meteo": {
+      "main": [[{ "node": "Định dạng kết quả", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

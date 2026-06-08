@@ -1,0 +1,143 @@
+{
+  "name": "04 - GitHub Issues Monitor (Header Auth + Error)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d1111111-1111-1111-1111-111111111111",
+      "name": "Test workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 440]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "o1", "name": "owner", "value": "n8n-io", "type": "string" },
+            { "id": "o2", "name": "repo", "value": "n8n", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d2222222-2222-2222-2222-222222222222",
+      "name": "Cấu hình repo",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 440]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=https://api.github.com/repos/{{ $json.owner }}/{{ $json.repo }}/issues",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "User-Agent", "value": "n8n-learning" },
+            { "name": "Accept", "value": "application/vnd.github+json" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "state", "value": "open" },
+            { "name": "per_page", "value": "10" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d3333333-3333-3333-3333-333333333333",
+      "name": "GitHub: lấy issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 440],
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE_ME", "name": "GitHub Header Auth" }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "options": {}
+      },
+      "id": "d4444444-4444-4444-4444-444444444444",
+      "name": "Tách từng issue",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [920, 360]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mỗi item hiện là 1 issue. Gói gọn lại các field cần thiết.\nreturn $input.all().map((i) => ({\n  json: {\n    number: i.json.number,\n    title: i.json.title,\n    user: i.json.user?.login,\n    comments: i.json.comments,\n    url: i.json.html_url\n  }\n}));",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "d5555555-5555-5555-5555-555555555555",
+      "name": "Rút gọn issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 360]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "loi",
+              "value": "=Gọi GitHub thất bại: {{ $json.error?.message || $json.message || 'lỗi không xác định' }}",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "goi_y",
+              "value": "Kiểm tra: token còn hạn? repo tồn tại? đã vượt rate-limit chưa?",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d6666666-6666-6666-6666-666666666666",
+      "name": "Xử lý lỗi",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [920, 560]
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 4 — Credential + Header + Error\n\n**Cần làm trước khi chạy:**\n1. Tạo GitHub Personal Access Token (PAT): GitHub → Settings → Developer settings → Tokens (classic), scope `public_repo` là đủ.\n2. Trong n8n tạo credential **Header Auth**:\n   - Name: `Authorization`\n   - Value: `Bearer <token-cua-ban>`\n3. Mở node \"GitHub: lấy issues\" → chọn credential vừa tạo.\n\n**Kỹ thuật mới:**\n- **Generic Header Auth credential** (Authorization: Bearer ...)\n- **Custom headers** (User-Agent, Accept) — GitHub bắt buộc User-Agent\n- **Error handling cấp node**: `On Error = Continue (using error output)` → nhánh đỏ thứ 2\n- **Retry**: tự thử lại 3 lần, cách nhau 2s (chống lỗi mạng tạm thời)\n- **Split Out**: tách mảng `data` thành nhiều item\n\n**Thử nghiệm:** đổi repo thành tên sai → xem nhánh \"Xử lý lỗi\" chạy.",
+        "height": 460,
+        "width": 420
+      },
+      "id": "d7777777-7777-7777-7777-777777777777",
+      "name": "Hướng dẫn",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [220, 40]
+    }
+  ],
+  "connections": {
+    "Test workflow": {
+      "main": [[{ "node": "Cấu hình repo", "type": "main", "index": 0 }]]
+    },
+    "Cấu hình repo": {
+      "main": [[{ "node": "GitHub: lấy issues", "type": "main", "index": 0 }]]
+    },
+    "GitHub: lấy issues": {
+      "main": [
+        [{ "node": "Tách từng issue", "type": "main", "index": 0 }],
+        [{ "node": "Xử lý lỗi", "type": "main", "index": 0 }]
+      ]
+    },
+    "Tách từng issue": {
+      "main": [[{ "node": "Rút gọn issue", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
